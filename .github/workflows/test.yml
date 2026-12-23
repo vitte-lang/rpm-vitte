@@ -25,6 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build and runtime dependencies
-        run: dnf install -y gcc make curl xz tar binutils rpm-build rpm-sign rpmlint python3 gnupg2 createrepo_c
+        run: dnf install -y gcc make curl xz tar binutils rpm-build rpm-sign rpmlint python3 openssl gnupg2 createrepo_c
       - name: Build, install, exercise, reinstall, and remove packages
         run: bash scripts/test.sh
