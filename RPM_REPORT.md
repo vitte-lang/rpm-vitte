@@ -1,14 +1,18 @@
 # RPM repository implementation report
 
-**Status:** repository and packaging are under development; no packages or
-signed metadata have been published.
+**Status:** packaging and Fedora CI validation are in place, but no packages or
+signed metadata have been published. The initial pull request remains a draft.
 
 ## Repository
 
 - Public repository: <https://github.com/vitte-lang/rpm-vitte>
 - GitHub Pages fallback planned: <https://vitte-lang.github.io/rpm-vitte/>
 - Custom domain `rpm.vitte-lang.org`: not configured or verified.
-- No initial feature PR or merge has been made yet.
+- Initial packaging commit: `2f3a16d`
+- CI dependency fix: `f513296`
+- Draft pull request: <https://github.com/vitte-lang/rpm-vitte/pull/1>
+- The PR has not been merged. Branch protection requires successful CI and
+  review; no approval or merge has been recorded.
 
 ## Source inputs
 
@@ -40,10 +44,23 @@ signed metadata have been published.
   a package scaffold, reinstalled the package, and removed both packages.
 - The ephemeral test key is not an official release key. No public packages
   have been published and no external DNF/Zypper install was performed.
-- No GitHub Actions run has yet validated the newly added CI workflows.
-- No x86_64, EL, SUSE, RHEL, Rocky, AlmaLinux, Oracle Linux, or CentOS Stream
-  package installation test has passed. No distribution or architecture
-  beyond Fedora 45 aarch64 is validated.
+- GitHub Actions RPM build matrix passed on Fedora 44 and Fedora 45 for
+  x86_64 and aarch64:
+  <https://github.com/vitte-lang/rpm-vitte/actions/runs/51406494030>.
+- GitHub Actions install tests passed on Fedora 45 for x86_64 and aarch64.
+  The first attempt failed because the test image did not install the
+  `openssl` runtime dependency; the workflow now installs it before exercising
+  the RPMs:
+  <https://github.com/vitte-lang/rpm-vitte/actions/runs/51406493952>.
+- `make check` passed after the workflow fix (shell syntax, ShellCheck, and
+  actionlint). CI reports Node.js 20 deprecation warnings for pinned
+  `actions/checkout@v4` and `actions/upload-artifact@v4`; these were warnings,
+  not failed checks.
+- No EL, SUSE, RHEL, Rocky, AlmaLinux, Oracle Linux, or CentOS Stream package
+  installation test has passed. Only Fedora 45 x86_64 and aarch64
+  have passed the CI install test; Fedora 44 x86_64 and aarch64 have passed
+  the build/lint workflow only. No distribution or architecture beyond these
+  listed checks is validated.
 - `rpm.vitte-lang.org` DNS/HTTPS, public key distribution, public repository
   metadata, and public downloads remain unverified.
 - RISC-V remains excluded because no Vitte RPM install-and-run test has been
