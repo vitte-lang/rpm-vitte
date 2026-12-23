@@ -1,0 +1,30 @@
+name: RPM install tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-test:
+    name: Fedora 45 / ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    container: fedora:45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and runtime dependencies
+        run: dnf install -y gcc make curl xz tar binutils rpm-build rpm-sign rpmlint python3 openssl gnupg2 createrepo_c
+      - name: Build, install, exercise, reinstall, and remove packages
+        run: bash scripts/test.sh

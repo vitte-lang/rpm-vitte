@@ -1,0 +1,92 @@
+name: Publish RPM repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful RPM build workflow run ID
+        required: true
+        type: string
+      artifact_name:
+        description: Exact build artifact to publish
+        required: true
+        type: string
+      target:
+        description: Repository target path, such as fedora/45/x86_64
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: rpm-repository-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    environment:
+      name: rpm-production
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm build and install-test evidence for the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          build=$(gh run view "$BUILD_RUN_ID" --json conclusion,headSha,workflowName)
+          test "$(jq -r '.conclusion' <<<"$build")" = success
+          test "$(jq -r '.workflowName' <<<"$build")" = "RPM build"
+          commit=$(jq -r '.headSha' <<<"$build")
+          test_runs=$(gh run list --workflow test.yml --commit "$commit" --json conclusion)
+          jq -e 'any(.[]; .conclusion == "success")' <<<"$test_runs" >/dev/null
+          case "${{ inputs.target }}:${{ inputs.artifact_name }}" in
+            fedora/44/x86_64:rpm-fedora-44-x86_64|\
+            fedora/44/aarch64:rpm-fedora-44-aarch64|\
+            fedora/45/x86_64:rpm-fedora-45-x86_64|\
+            fedora/45/aarch64:rpm-fedora-45-aarch64) ;;
+            *) echo "Artifact name does not match a tested Fedora target" >&2; exit 1 ;;
+          esac
+      - name: Download the validated RPM artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: artifacts
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y createrepo-c gnupg rpm rpm-sign
+      - name: Restore existing Pages content
+        run: |
+          mkdir -p site
+          if git ls-remote --exit-code origin refs/heads/gh-pages >/dev/null 2>&1; then
+            git fetch origin gh-pages:refs/remotes/origin/gh-pages
+            git archive refs/remotes/origin/gh-pages | tar -x -C site
+          fi
+      - name: Sign packages and repository metadata
+        env:
+          RPM_SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
+          RPM_SIGNING_KEY_ID: ${{ secrets.RPM_SIGNING_KEY_ID }}
+          RPM_SIGNING_PASSPHRASE: ${{ secrets.RPM_SIGNING_PASSPHRASE }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          bash scripts/publish.sh \
+            --input-dir artifacts/RPMS \
+            --source-dir artifacts/SRPMS \
+            --target "$TARGET" \
+            --site-dir site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

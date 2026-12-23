@@ -1,0 +1,50 @@
+name: RPM build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.distribution }} / ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distribution: fedora-44
+            image: fedora:44
+            runner: ubuntu-24.04
+            arch: x86_64
+          - distribution: fedora-44
+            image: fedora:44
+            runner: ubuntu-24.04-arm
+            arch: aarch64
+          - distribution: fedora-45
+            image: fedora:45
+            runner: ubuntu-24.04
+            arch: x86_64
+          - distribution: fedora-45
+            image: fedora:45
+            runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: dnf install -y gcc make curl xz tar binutils rpm-build rpmlint python3
+      - name: Build and lint RPMs
+        run: bash scripts/build.sh --output "$GITHUB_WORKSPACE/dist/rpms"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm-${{ matrix.distribution }}-${{ matrix.arch }}
+          path: |
+            dist/rpms/RPMS/**/*.rpm
+            dist/rpms/SRPMS/**/*.rpm
+          if-no-files-found: error
+          retention-days: 14
