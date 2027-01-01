@@ -6,8 +6,8 @@ successful package build.
 
 | Distribution | Architecture | RPM build | Install and native smoke test | Status |
 |---|---|---|---|---|
-| Fedora 45 | x86_64 | Pending current candidate CI | Pending current candidate CI | Candidate |
-| Fedora 45 | aarch64 | Pass (local) | Pass (local) | Candidate; current-head CI pending |
+| Fedora 45 | x86_64 | Pass (current-head CI) | Pass (current-head CI) | Candidate |
+| Fedora 45 | aarch64 | Pass (current-head CI) | Pass (current-head CI); local end-to-end pass | Candidate |
 
 Fedora 44 is not a candidate target because its official `llvm-devel` package
 is LLVM 22.1.8, below the compiler's LLVM 23.1.8 minimum. Fedora 45 currently
@@ -19,11 +19,11 @@ passed RPM builds for all four rows. Its installation workflow covered only
 Fedora 45 x86_64 and aarch64 and packaged the older QBE backend. Those runs
 are not evidence for the current LLVM candidate.
 
-The candidate compiler requires LLVM 23.1.8 or newer. Current-head CI must
-still demonstrate both architectures after this change is pushed. The spec
-requires llvm-devel at build time and llvm-libs at runtime. No
-compatibility claim is made for RHEL, Rocky Linux, AlmaLinux, CentOS Stream,
-Oracle Linux, openSUSE, SUSE, or other RPM distributions.
+The candidate compiler requires LLVM 23.1.8 or newer. Current-head CI passed
+both Fedora 45 architectures for RPM build and install. The spec requires
+llvm-devel at build time and llvm-libs at runtime. No compatibility claim is
+made for RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Oracle Linux, openSUSE,
+SUSE, or other RPM distributions.
 
 ## Licensing
 
