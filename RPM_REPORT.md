@@ -1,77 +1,81 @@
-# RPM repository implementation report
+# RPM Vitte release readiness
 
-**Status:** packaging and Fedora CI validation are in place, but no packages or
-signed metadata have been published. The initial pull request remains a draft.
+## Candidate
 
-## Repository
+- Pull request: <https://github.com/vitte-lang/rpm-vitte/pull/1>
+- Upstream candidate: `2.1_01.2026`, RPM `2.1.01.2026-1`
+- Upstream commit: `9c3ab876b095b710a59a7a247bed53c97434e56f`
+- Source SHA-256: `28183f85e61b3fd691542b8e3d8b5f1daa194949140f698d773a9a7596376c95`
+- Backend: LLVM, minimum `23.1.8`
+- Candidate target matrix: Fedora 45 x86_64 and aarch64
+- Production publication: disabled
 
-- Public repository: <https://github.com/vitte-lang/rpm-vitte>
-- GitHub Pages fallback planned: <https://vitte-lang.github.io/rpm-vitte/>
-- Custom domain `rpm.vitte-lang.org`: not configured or verified.
-- Initial packaging commit: `2f3a16d`
-- CI dependency fix: `f513296`
-- Draft pull request: <https://github.com/vitte-lang/rpm-vitte/pull/1>
-- The PR has not been merged. Branch protection requires successful CI and
-  review; no approval or merge has been recorded.
+The latest published upstream release remains `1.0_12.2026_3`, which uses
+QBE 1.3. The candidate packages the pinned, unreleased LLVM-backed main
+snapshot. The RPM provides `vitte` and `vitte-devel`; it does not ship an
+unversioned shared library ABI or a QBE package.
 
-## Source inputs
+## Validation evidence
 
-- Current upstream `main` version: `1.0_12.2026_3`.
-- Pinned upstream commit: `36a0470df426c839be6ea84b3c3306a521e30b48`.
-- Vitte source archive SHA-256:
-  `4c3e68a19a55c15f400be25b0e593d539bdf607df27746db7da9e54658b1c248`.
-- QBE version: `1.3`.
-- QBE source archive SHA-256:
-  `d587905d620dc5e1d2bfa7c2cc642b9b837aa89a3188c6e37b53d756cf66e320`.
-- Latest GitHub release at inspection was the prerelease
-  `Experimental_Version`; this RPM snapshot is not represented as a stable
-  upstream release.
+Verified locally on Fedora 45 aarch64 using the checksum-verified source
+archive:
 
-## Tests and limitations
+- `make check` passed: shell syntax, ShellCheck, actionlint, and release
+  configuration checks.
+- `rpmbuild -ba` completed and produced the main, devel, debuginfo,
+  debugsource, and source RPMs. RPM version ordering checks passed.
+- `rpmlint` reported zero errors and 15 warnings. Warnings include the
+  unresolved `LicenseRef-VFPL-1.0` Fedora policy status and missing man pages.
+- A temporary signing key signed the RPMs and binary/source repository
+  metadata. RPM package signatures and detached `repomd.xml` signatures
+  verified with signature checks enabled.
+- DNF installed `vitte` and `vitte-devel` from the local signed repository.
+  `vitte --version`, `vitte --help`, `vitte doctor`, and `vitte check` passed;
+  a native Vitte program compiled and ran successfully. Package scaffold
+  validation, reinstall, and removal passed.
+- This exercised reinstall of the candidate, not an upgrade from a previous
+  published RPM. No prior public Vitte RPM is available for that test.
 
-- The Vitte and QBE source archive SHA-256 values matched the pinned lock.
-- Built the `vitte` and `vitte-qbe` binary RPMs and one SRPM on Fedora 45
-  aarch64. RPM version: `1.0.12.2026.3`; upstream version:
-  `1.0_12.2026_3`.
-- `rpmlint`: 0 errors, 14 warnings. Warnings include the custom VFPL license
-  identifier, missing manual pages, runtime C source files, and minimal QBE
-  documentation; Fedora license acceptance remains unresolved.
-- End-to-end test passed in a disposable Fedora 45 aarch64 container. It
-  built the packages, generated an ephemeral test GPG key, signed packages
-  and binary/source repository metadata, verified hashes/signatures,
-  installed via DNF from a local repository with `gpgcheck=1` and
-  `repo_gpgcheck=1`, ran `vitte doctor`, compiled and ran a program, validated
-  a package scaffold, reinstalled the package, and removed both packages.
-- The ephemeral test key is not an official release key. No public packages
-  have been published and no external DNF/Zypper install was performed.
-- GitHub Actions RPM build matrix passed on Fedora 44 and Fedora 45 for
-  x86_64 and aarch64:
-  <https://github.com/vitte-lang/rpm-vitte/actions/runs/51406494030>.
-- GitHub Actions install tests passed on Fedora 45 for x86_64 and aarch64.
-  The first attempt failed because the test image did not install the
-  `openssl` runtime dependency; the workflow now installs it before exercising
-  the RPMs:
-  <https://github.com/vitte-lang/rpm-vitte/actions/runs/51406493952>.
-- `make check` passed after the workflow fix (shell syntax, ShellCheck, and
-  actionlint). CI reports Node.js 20 deprecation warnings for pinned
-  `actions/checkout@v4` and `actions/upload-artifact@v4`; these were warnings,
-  not failed checks.
-- No EL, SUSE, RHEL, Rocky, AlmaLinux, Oracle Linux, or CentOS Stream package
-  installation test has passed. Only Fedora 45 x86_64 and aarch64
-  have passed the CI install test; Fedora 44 x86_64 and aarch64 have passed
-  the build/lint workflow only. No distribution or architecture beyond these
-  listed checks is validated.
-- `rpm.vitte-lang.org` DNS/HTTPS, public key distribution, public repository
-  metadata, and public downloads remain unverified.
-- RISC-V remains excluded because no Vitte RPM install-and-run test has been
-  performed.
-- The upstream license is GPL-3.0-only with supplemental
-  `LicenseRef-VFPL-1.0` terms. Fedora's allowed-license policy needs review
-  before submission to Fedora's official package repository.
+GitHub Actions results from the prior PR head package the QBE backend and do
+not validate this LLVM candidate. The current-head Fedora 45 CI matrix must
+be read from the PR after the new commit is pushed. Fedora 44 is excluded:
+its official `llvm-devel` package is LLVM 22.1.8, below this candidate's
+minimum; Fedora 45 provides LLVM 23.1.8. No Fedora 44 compatibility claim is
+made.
 
-## Release blocker
+Core, IO, Math, and JSON modules are not included in this compiler RPM. The
+smoke tests do not claim those modules are covered.
 
-An authorized maintainer must provision and verify the public signing key,
-configure protected signing secrets, and approve hosting/DNS before the
-repository can be published as an installable source. No private key or
-authentication token has been written to this repository.
+## Merge blockers
+
+At audit time PR #1 was open and mergeable at the Git level, but GitHub
+reported `BLOCKED` and `REVIEW_REQUIRED`. Protected `main` requires a human
+approval and approval of the latest push. Its required checks still include
+`fedora-44 / x86_64` and `fedora-44 / aarch64`, in addition to the Fedora 45
+build and install checks. Those Fedora 44 jobs cannot honestly validate this
+candidate with the official LLVM package, so a repository administrator must
+update the required-check configuration. No protection or review setting was
+changed and no check was fabricated.
+
+## Publication blockers
+
+- No verified public RPM signing-key fingerprint is configured.
+- No protected production signing environment or secrets are configured.
+- No live package hosting endpoint has been verified; GitHub Pages was not
+  configured as a package endpoint.
+- Fedora policy review of `LicenseRef-VFPL-1.0` remains unresolved.
+
+The publication workflow is a dry-run only. Repository templates remain
+disabled and retain `gpgcheck=1` and `repo_gpgcheck=1`. No package or
+repository was published.
+
+## Reproduction
+
+```sh
+make check
+RPM_VITTE_SOURCE_ARCHIVE=/path/to/the/verified-commit-archive.tar.gz \
+  sudo -E bash scripts/test.sh
+```
+
+Run the integration command as root inside a clean Fedora 45 container with
+LLVM 23.1.8 or newer and the dependencies listed in `README.md` installed.

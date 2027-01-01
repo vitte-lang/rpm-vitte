@@ -9,11 +9,20 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: vitte-upstream-synchronization
+  cancel-in-progress: false
+
 jobs:
   sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"

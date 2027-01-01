@@ -3,15 +3,17 @@ set -euo pipefail
 
 root=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 usage() {
-	printf 'Usage: %s --input-dir RPM_DIRECTORY [--source-dir SRPM_DIRECTORY] --target TARGET_PATH --site-dir SITE_DIRECTORY\n' "$0"
+	printf 'Usage: %s --dry-run --input-dir RPM_DIRECTORY [--source-dir SRPM_DIRECTORY] --target TARGET_PATH --site-dir SITE_DIRECTORY\n' "$0"
 }
 
 input_dir=
 source_dir=
 target=
 site_dir=
+dry_run=0
 while (($#)); do
 	case $1 in
+		--dry-run) dry_run=1; shift ;;
 		--input-dir|--source-dir|--target|--site-dir)
 			(($# >= 2)) || { usage >&2; exit 2; }
 			case $1 in
@@ -27,14 +29,38 @@ while (($#)); do
 	esac
 done
 [[ -d $input_dir && -n $target && -n $site_dir ]] || { usage >&2; exit 2; }
+publication_enabled=$(awk -F= '$1 == "publication_enabled" { print substr($0, index($0, "=") + 1); found++ } END { if (found != 1) exit 1 }' "$root/SOURCES/upstream.lock") || {
+	printf '%s\n' 'Invalid publication_enabled value in upstream.lock.' >&2
+	exit 1
+}
+if (( ! dry_run )) && [[ $publication_enabled != true ]]; then
+	printf '%s\n' 'Production publication is disabled by SOURCES/upstream.lock.' >&2
+	exit 1
+fi
+if (( dry_run )) && [[ $publication_enabled != false ]]; then
+	printf '%s\n' 'Dry-run publication expects production publication to remain disabled.' >&2
+	exit 1
+fi
 [[ -z $source_dir || -d $source_dir ]] || {
 	printf 'Source RPM directory does not exist: %s\n' "$source_dir" >&2
 	exit 1
 }
-[[ $target =~ ^(fedora|enterprise-linux|opensuse)/[A-Za-z0-9._-]+/(x86_64|aarch64)$ ]] || {
+[[ $target =~ ^fedora/([0-9]+)/((x86_64|aarch64))$ ]] || {
 	printf 'Unsupported repository target path: %s\n' "$target" >&2
 	exit 1
 }
+fedora_version=${BASH_REMATCH[1]}
+expected_arch=${BASH_REMATCH[2]}
+supported_fedora=$(awk -F= '$1 == "supported_fedora" { print substr($0, index($0, "=") + 1); found++ } END { if (found != 1) exit 1 }' "$root/SOURCES/upstream.lock")
+supported_arch=$(awk -F= '$1 == "supported_arch" { print substr($0, index($0, "=") + 1); found++ } END { if (found != 1) exit 1 }' "$root/SOURCES/upstream.lock")
+case ",$supported_fedora," in
+	*,"$fedora_version",*) ;;
+	*) printf 'Fedora %s is not a configured candidate target.\n' "$fedora_version" >&2; exit 1 ;;
+esac
+case ",$supported_arch," in
+	*,"$expected_arch",*) ;;
+	*) printf '%s is not a configured candidate architecture.\n' "$expected_arch" >&2; exit 1 ;;
+esac
 for tool in createrepo_c gpg rpmkeys; do
 	command -v "$tool" >/dev/null 2>&1 || {
 		printf 'Required publication tool not found: %s\n' "$tool" >&2
@@ -68,10 +94,9 @@ mapfile -d '' rpms < <(find "$input_dir" -type f -name '*.rpm' -print0)
 	printf 'No RPM files found in %s\n' "$input_dir" >&2
 	exit 1
 }
-expected_arch=${target##*/}
 vitte_version=$(awk -F= '$1 == "vitte_rpm_version" { print substr($0, index($0, "=") + 1); found++ } END { if (found != 1) exit 1 }' "$root/SOURCES/upstream.lock")
-vitte_commit=$(awk -F= '$1 == "vitte_commit" { print substr($0, index($0, "=") + 1); found++ } END { if (found != 1) exit 1 }' "$root/SOURCES/upstream.lock")
-[[ $vitte_version =~ ^[0-9]+([.][0-9]+)*$ && $vitte_commit =~ ^[0-9a-f]{40}$ ]] || {
+vitte_release=$(awk -F= '$1 == "vitte_rpm_release" { print substr($0, index($0, "=") + 1); found++ } END { if (found != 1) exit 1 }' "$root/SOURCES/upstream.lock")
+[[ $vitte_version =~ ^[0-9]+([.][0-9]+)*$ && $vitte_release =~ ^[1-9][0-9]*$ ]] || {
 	printf '%s\n' 'Invalid upstream version lock; refusing to publish.' >&2
 	exit 1
 }
@@ -85,14 +110,26 @@ for package in "${rpms[@]}"; do
 		printf 'RPM architecture mismatch for %s: expected %s, got %s\n' "$package" "$expected_arch" "$arch" >&2
 		exit 1
 	}
-	[[ $version == "$vitte_version" && $release == *"git${vitte_commit:0:7}"* ]] || {
+	case $name in
+		vitte|vitte-devel|vitte-debuginfo|vitte-debugsource) ;;
+		*) printf 'Unexpected binary RPM package in repository input: %s (%s)\n' "$package" "$name" >&2; exit 1 ;;
+	esac
+	[[ $version == "$vitte_version" && $release == "$vitte_release"* ]] || {
 		printf 'RPM version/release does not match the upstream lock: %s (%s-%s)\n' "$package" "$version" "$release" >&2
+		exit 1
+	}
+	[[ -z ${package_names[$name]:-} ]] || {
+		printf 'Duplicate binary RPM package name in repository input: %s\n' "$name" >&2
 		exit 1
 	}
 	package_names["$name"]=1
 done
-[[ ${#package_names[@]} -eq 2 && -n ${package_names[vitte]:-} && -n ${package_names[vitte-qbe]:-} ]] || {
-	printf '%s\n' 'Binary repository must contain exactly the vitte and vitte-qbe packages.' >&2
+[[ -n ${package_names[vitte]:-} ]] || {
+	printf '%s\n' 'Binary repository must contain the main Vitte package.' >&2
+	exit 1
+}
+[[ -n ${package_names[vitte-devel]:-} ]] || {
+	printf '%s\n' 'Binary repository must contain the Vitte devel package.' >&2
 	exit 1
 }
 cp "${rpms[@]}" "$repo/"
@@ -121,7 +158,7 @@ if [[ -n $source_dir ]]; then
 	source_version=$(rpm -qp --qf '%{VERSION}' "${srpms[0]}")
 	source_release=$(rpm -qp --qf '%{RELEASE}' "${srpms[0]}")
 	[[ $source_name == vitte && $source_version == "$vitte_version" &&
-		$source_release == *"git${vitte_commit:0:7}"* ]] || {
+		$source_release == "$vitte_release"* ]] || {
 		printf 'SRPM does not match the upstream lock: %s (%s-%s)\n' "${srpms[0]}" "$source_version" "$source_release" >&2
 		exit 1
 	}
@@ -135,4 +172,8 @@ if [[ -n $source_dir ]]; then
 			sort -z | xargs -0 sha256sum > SHA256SUMS
 	)
 fi
-printf 'Signed RPM repository generated at %s\n' "$repo"
+if (( dry_run )); then
+	printf 'Signed RPM repository dry-run generated at %s (not published).\n' "$repo"
+else
+	printf 'Signed RPM repository generated at %s\n' "$repo"
+fi

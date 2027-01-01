@@ -1,92 +1,75 @@
-name: Publish RPM repository
+name: RPM repository publication dry-run
 
 on:
   workflow_dispatch:
     inputs:
       build_run_id:
-        description: Successful RPM build workflow run ID
-        required: true
-        type: string
-      artifact_name:
-        description: Exact build artifact to publish
-        required: true
-        type: string
-      target:
-        description: Repository target path, such as fedora/45/x86_64
+        description: Successful trusted RPM build run on main
         required: true
         type: string
 
 permissions:
   actions: read
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: rpm-repository-publication
+  group: rpm-repository-publication-dry-run
   cancel-in-progress: false
 
 jobs:
-  publish:
-    environment:
-      name: rpm-production
-      url: ${{ steps.deployment.outputs.page_url }}
+  dry-run:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Confirm build and install-test evidence for the same commit
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Validate trusted build and complete install-test evidence
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
         run: |
           set -euo pipefail
-          build=$(gh run view "$BUILD_RUN_ID" --json conclusion,headSha,workflowName)
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || {
+            echo "build_run_id must be a decimal workflow run ID" >&2
+            exit 1
+          }
+          build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID")
           test "$(jq -r '.conclusion' <<<"$build")" = success
-          test "$(jq -r '.workflowName' <<<"$build")" = "RPM build"
-          commit=$(jq -r '.headSha' <<<"$build")
-          test_runs=$(gh run list --workflow test.yml --commit "$commit" --json conclusion)
-          jq -e 'any(.[]; .conclusion == "success")' <<<"$test_runs" >/dev/null
-          case "${{ inputs.target }}:${{ inputs.artifact_name }}" in
-            fedora/44/x86_64:rpm-fedora-44-x86_64|\
-            fedora/44/aarch64:rpm-fedora-44-aarch64|\
-            fedora/45/x86_64:rpm-fedora-45-x86_64|\
-            fedora/45/aarch64:rpm-fedora-45-aarch64) ;;
-            *) echo "Artifact name does not match a tested Fedora target" >&2; exit 1 ;;
-          esac
-      - name: Download the validated RPM artifact
+          test "$(jq -r '.name' <<<"$build")" = "RPM build"
+          test "$(jq -r '.event' <<<"$build")" = push
+          test "$(jq -r '.head_branch' <<<"$build")" = main
+          test "$(jq -r '.head_repository.full_name' <<<"$build")" = vitte-lang/rpm-vitte
+          commit=$(jq -r '.head_sha' <<<"$build")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+
+          tests=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$commit&per_page=100")
+          test_run_id=$(jq -er --arg sha "$commit" '
+            .workflow_runs | map(select(.conclusion == "success" and .head_sha == $sha and
+              .head_branch == "main" and .event == "push" and
+              .head_repository.full_name == "vitte-lang/rpm-vitte")) |
+            .[0].id' <<<"$tests")
+          test_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$test_run_id/jobs?per_page=100")
+          jq -e '
+            [.jobs[] | select(.conclusion == "success") | .name] as $done |
+            ["Fedora 45 / x86_64", "Fedora 45 / aarch64"] as $required |
+            all($required[]; . as $name | ($done | index($name)) != null)
+          ' <<<"$test_run" >/dev/null
+          printf 'Trusted build %s and both install checks passed for %s.\n' \
+            "$BUILD_RUN_ID" "$commit"
+      - name: Download every tested target artifact
         uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.artifact_name }}
-          path: artifacts
+          name: rpm-fedora-45-x86_64
+          path: artifacts/fedora/45/x86_64
           github-token: ${{ github.token }}
           run-id: ${{ inputs.build_run_id }}
-      - name: Install repository tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y createrepo-c gnupg rpm rpm-sign
-      - name: Restore existing Pages content
-        run: |
-          mkdir -p site
-          if git ls-remote --exit-code origin refs/heads/gh-pages >/dev/null 2>&1; then
-            git fetch origin gh-pages:refs/remotes/origin/gh-pages
-            git archive refs/remotes/origin/gh-pages | tar -x -C site
-          fi
-      - name: Sign packages and repository metadata
-        env:
-          RPM_SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
-          RPM_SIGNING_KEY_ID: ${{ secrets.RPM_SIGNING_KEY_ID }}
-          RPM_SIGNING_PASSPHRASE: ${{ secrets.RPM_SIGNING_PASSPHRASE }}
-          TARGET: ${{ inputs.target }}
-        run: |
-          set -euo pipefail
-          bash scripts/publish.sh \
-            --input-dir artifacts/RPMS \
-            --source-dir artifacts/SRPMS \
-            --target "$TARGET" \
-            --site-dir site
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/download-artifact@v4
         with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          name: rpm-fedora-45-aarch64
+          path: artifacts/fedora/45/aarch64
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
+      - name: Sign and validate temporary repositories with an ephemeral key
+        run: bash scripts/publish-dry-run.sh --artifacts-root "$GITHUB_WORKSPACE/artifacts"

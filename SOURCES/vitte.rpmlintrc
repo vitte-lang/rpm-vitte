@@ -1,0 +1,3 @@
+# A static archive contains relocatable ELF members but is not itself an ELF
+# executable. The devel package separately validates the archive with `ar t`.
+addFilter("E: readelf-failed .*libvitte\.a Error: Not an ELF file.*")

@@ -1,40 +1,43 @@
 # Distribution and architecture compatibility
 
-This is a candidate test matrix, not a list of certified installations.
-Lifecycle data was checked on 2026-12-23. Package compatibility remains
-unverified until each row passes build, clean install, `vitte doctor`,
-compile/run, upgrade/reinstall, removal, and signature checks.
+The candidate release matrix is Fedora 45 on x86_64 and aarch64. The table
+records the current evidence and does not infer install support from a
+successful package build.
 
-| Family | Maintained versions to test | Architectures | Current package status |
-|---|---|---|---|
-| Fedora | 45, 44 | x86_64, aarch64 | Fedora 45 aarch64 local end-to-end install test passed; no other target validated |
-| RHEL | 10.3, 9.9 | x86_64, aarch64 | Not tested; subscription-backed image required |
-| Rocky Linux | 10.3, 9.9 | x86_64, aarch64 | Candidate; no Vitte RPM install test yet |
-| AlmaLinux | 10.3, 9.7 | x86_64, aarch64 | Candidate; no Vitte RPM install test yet |
-| CentOS Stream | 10, 9 | x86_64, aarch64 | Candidate; Stream 9 lifecycle ends 2027-05-31 |
-| Oracle Linux | 10, 9 | x86_64, aarch64 | Not tested; image/repository access must be verified |
-| openSUSE Leap | 16.0 | x86_64, aarch64 | Candidate; no Vitte RPM install test yet |
-| openSUSE Tumbleweed | Rolling | x86_64, aarch64 | Candidate; rolling updates require regular CI |
-| SUSE Linux Enterprise | 16.0, 15 SP7 | x86_64, aarch64 | Not tested; service-pack image and repository access must be verified |
+| Distribution | Architecture | RPM build | Install and native smoke test | Status |
+|---|---|---|---|---|
+| Fedora 45 | x86_64 | Pending current candidate CI | Pending current candidate CI | Candidate |
+| Fedora 45 | aarch64 | Pass (local) | Pass (local) | Candidate; current-head CI pending |
 
-Current product sources map Linux `x86_64` to QBE `amd64_sysv`,
-`aarch64` to QBE `arm64`, and `riscv64` to QBE `rv64`. A backend mapping is
-not proof that the Vitte compiler, runtime, RPM, or installation is supported.
-RISC-V is intentionally excluded from package claims until a native Vitte RPM
-is installed and tested on riscv64.
+Fedora 44 is not a candidate target because its official `llvm-devel` package
+is LLVM 22.1.8, below the compiler's LLVM 23.1.8 minimum. Fedora 45 currently
+provides LLVM 23.1.8. See the [Fedora 44 package](https://packages.fedoraproject.org/pkgs/llvm/llvm-devel/fedora-44.html)
+and the [Fedora LLVM version overview](https://packages.fedoraproject.org/pkgs/llvm/llvm/).
+
+The previous pull request head 113b9e0c7c721b969243a4472dc73dbbaa957f1e
+passed RPM builds for all four rows. Its installation workflow covered only
+Fedora 45 x86_64 and aarch64 and packaged the older QBE backend. Those runs
+are not evidence for the current LLVM candidate.
+
+The candidate compiler requires LLVM 23.1.8 or newer. Current-head CI must
+still demonstrate both architectures after this change is pushed. The spec
+requires llvm-devel at build time and llvm-libs at runtime. No
+compatibility claim is made for RHEL, Rocky Linux, AlmaLinux, CentOS Stream,
+Oracle Linux, openSUSE, SUSE, or other RPM distributions.
+
+## Licensing
+
+The package metadata preserves the upstream expression
+GPL-3.0-only AND LicenseRef-VFPL-1.0 and ships both upstream license texts
+plus the runtime license. This repository has not received a Fedora policy
+determination for LicenseRef-VFPL-1.0. Official Fedora packaging remains
+blocked on that review.
 
 ## Lifecycle references
 
 - [Fedora release lifecycle](https://docs.fedoraproject.org/en-US/releases/lifecycle/)
-- [Rocky Linux release schedule](https://docs.rockylinux.org/10/releases/)
-- [AlmaLinux release notes](https://wiki.almalinux.org/release-notes/)
-- [Red Hat product life cycles](https://access.redhat.com/product-life-cycles)
-- [CentOS Stream](https://www.centos.org/centos-stream/)
-- [openSUSE Leap 16.0 release notes](https://doc.opensuse.org/release-notes/x86_64/openSUSE/Leap/16.0/html/release-notes-leap-160/)
-- [SUSE Linux 15 package lifecycle](https://documentation.suse.com/smart/systems-management/html/SLES-sle15-packages-lifecycle/)
+- [RPM version comparison](https://rpm.org/docs/6.0.x/man/rpm-version.7)
 
-Lifecycle status and image tags can change. Refresh this table and the CI
-matrix before every stable package publication. Fedora's official package
-repository additionally requires approval of the project-specific
-`LicenseRef-VFPL-1.0`; successful RPM builds alone do not provide that
-approval.
+Refresh distro lifecycle and available LLVM versions before adding a target.
+An architecture mapping in LLVM alone is not evidence that Vitte, its
+runtime, the RPM, and the installation flow work there.

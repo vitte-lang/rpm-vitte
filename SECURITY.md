@@ -10,8 +10,9 @@ tokens, or other credentials in an issue or pull request.
 
 - Source archives are pinned by commit/version and checked against SHA-256
   values in `SOURCES/upstream.lock`.
-- QBE is built from its upstream source archive; no executable is downloaded
-  at install time.
+- The compiler and its LLVM backend are built from the checksum-verified
+  upstream source archive; no compiler or backend executable is downloaded at
+  install time.
 - Published RPMs and `repomd.xml` must be signed. Repository files must keep
   both package and metadata verification enabled.
 - Signing material is accepted only through protected Actions secrets. It
