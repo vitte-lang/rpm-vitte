@@ -1,0 +1,19 @@
+# Verified candidate snapshot configuration. Keep secrets out of this file.
+upstream_repository=https://github.com/vitte-lang/vitte
+upstream_ref=main
+upstream_release_tag=none
+vitte_version=2.1_01.2026
+vitte_rpm_version=2.1.01.2026
+vitte_rpm_release=1
+vitte_commit=9c3ab876b095b710a59a7a247bed53c97434e56f
+vitte_source_url=https://codeload.github.com/vitte-lang/vitte/tar.gz/9c3ab876b095b710a59a7a247bed53c97434e56f
+vitte_source_sha256=28183f85e61b3fd691542b8e3d8b5f1daa194949140f698d773a9a7596376c95
+backend=llvm
+llvm_min_version=23.1.8
+supported_fedora=45
+supported_arch=x86_64,aarch64
+build_requires=gcc,gcc-c++,make,python3,llvm-devel
+runtime_requires=binutils,gcc,python3,openssl,llvm-libs
+public_signing_key_fingerprint=unconfigured
+public_repository_base_url=unconfigured
+publication_enabled=false

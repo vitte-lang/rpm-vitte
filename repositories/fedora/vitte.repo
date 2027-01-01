@@ -1,0 +1,9 @@
+# Template only: the production endpoint and signing key are not verified.
+# Keep disabled until a signed repository is published.
+[vitte]
+name=Vitte RPM repository for Fedora $releasever ($basearch)
+baseurl=https://rpm.vitte-lang.org/repo/fedora/$releasever/$basearch/
+enabled=0
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://rpm.vitte-lang.org/keys/RPM-GPG-KEY-vitte

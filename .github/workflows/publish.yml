@@ -1,0 +1,75 @@
+name: RPM repository publication dry-run
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful trusted RPM build run on main
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: rpm-repository-publication-dry-run
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Validate trusted build and complete install-test evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || {
+            echo "build_run_id must be a decimal workflow run ID" >&2
+            exit 1
+          }
+          build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID")
+          test "$(jq -r '.conclusion' <<<"$build")" = success
+          test "$(jq -r '.name' <<<"$build")" = "RPM build"
+          test "$(jq -r '.event' <<<"$build")" = push
+          test "$(jq -r '.head_branch' <<<"$build")" = main
+          test "$(jq -r '.head_repository.full_name' <<<"$build")" = vitte-lang/rpm-vitte
+          commit=$(jq -r '.head_sha' <<<"$build")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+
+          tests=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$commit&per_page=100")
+          test_run_id=$(jq -er --arg sha "$commit" '
+            .workflow_runs | map(select(.conclusion == "success" and .head_sha == $sha and
+              .head_branch == "main" and .event == "push" and
+              .head_repository.full_name == "vitte-lang/rpm-vitte")) |
+            .[0].id' <<<"$tests")
+          test_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$test_run_id/jobs?per_page=100")
+          jq -e '
+            [.jobs[] | select(.conclusion == "success") | .name] as $done |
+            ["Fedora 45 / x86_64", "Fedora 45 / aarch64"] as $required |
+            all($required[]; . as $name | ($done | index($name)) != null)
+          ' <<<"$test_run" >/dev/null
+          printf 'Trusted build %s and both install checks passed for %s.\n' \
+            "$BUILD_RUN_ID" "$commit"
+      - name: Download every tested target artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: rpm-fedora-45-x86_64
+          path: artifacts/fedora/45/x86_64
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpm-fedora-45-aarch64
+          path: artifacts/fedora/45/aarch64
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
+      - name: Sign and validate temporary repositories with an ephemeral key
+        run: bash scripts/publish-dry-run.sh --artifacts-root "$GITHUB_WORKSPACE/artifacts"

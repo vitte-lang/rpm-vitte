@@ -1,0 +1,16 @@
+*.rpm
+*.src.rpm
+*.srpm
+*.tar.gz
+*.tar.xz
+*.tar.zst
+/BUILD/
+/BUILDROOT/
+/RPMS/
+/SRPMS/
+/rpmbuild/
+/results/
+/SOURCES/vitte-*.tar.gz
+/SOURCES/qbe-*.tar.xz
+*.asc
+*.sig
